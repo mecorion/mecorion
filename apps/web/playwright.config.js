@@ -18,7 +18,6 @@ export default defineConfig({
     env: {
       PORT: '4173',
       HOST: '127.0.0.1',
-      NUXT_PUBLIC_MECORION_API_URL: 'http://127.0.0.1:4017',
     },
   },
 });

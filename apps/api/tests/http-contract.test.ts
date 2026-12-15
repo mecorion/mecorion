@@ -31,6 +31,10 @@ const protectedRoutes = [
   ["GET", "/api/v1/admin/outbox/events"],
   ["GET", "/api/v1/admin/music/references"],
   ["POST", "/api/v1/admin/music/tracks/upload"],
+  ["POST", "/api/v1/admin/music/tracks/00000000-0000-4000-8000-000000000000/cover"],
+  ["GET", "/api/v1/admin/books"],
+  ["POST", "/api/v1/admin/books/upload"],
+  ["GET", "/api/v1/admin/books/00000000-0000-4000-8000-000000000000/file"],
 ] as const;
 
 for (const [method, url] of protectedRoutes) {

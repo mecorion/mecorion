@@ -22,8 +22,10 @@ test('video links support direct entry, reload and browser history', async ({pag
   await expect(page.getByRole('combobox', {name: 'Категория', exact: true})).toHaveText('Сериалы');
   await page.goForward();
   await expect(page.locator('h1')).toHaveText('Сериал: пилотный выпуск');
-  await page.locator('.mevideo-watch-view__aside').getByRole('link', {name: 'Сезон 2', exact: true}).click();
-  await page.locator('.mevideo-episode-list a').filter({hasText: 'Эпизод 2'}).click();
+  await page.getByRole('combobox', {name: 'Сезон', exact: true}).click();
+  await page.getByRole('option', {name: 'Сезон 2', exact: true}).click();
+  await page.getByRole('combobox', {name: 'Серия', exact: true}).click();
+  await page.getByRole('option', {name: /^Эпизод 2/}).click();
   await expect(page).toHaveURL(/season=2&episode=video-series-01-s2-e2$/);
   await page.reload();
   await expect(page.locator('.mevideo-watch-view__episode')).toHaveText('Сезон 2 · Эпизод 2');
