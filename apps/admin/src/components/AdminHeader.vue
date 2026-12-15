@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import UiButton from "@mecorion-ui/UiButton.vue";
+import {toast} from "@mecorion-ui/toast.js";
 
 const emit = defineEmits<{menu: []}>();
 const auth = useAdminAuth();
@@ -16,6 +17,8 @@ async function logout() {
   try {
     await auth.signOut();
     await navigateTo("/sign-in");
+  } catch (error) {
+    toast.add({type: "error", title: "Не удалось выйти из аккаунта", description: error instanceof Error ? error.message : ""});
   } finally {
     signingOut.value = false;
   }

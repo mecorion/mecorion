@@ -470,15 +470,27 @@ export async function revokeSession(client: DatabaseClient, sessionId: string, r
   `, [sessionId, reasonCode, actorAccountId ?? null]);
 }
 
-export async function logoutSession(sessionPublicId: string) {
+export async function logoutSession(sessionPublicId: string | null, refreshToken: string | null) {
   await query(`
-    UPDATE auth."tSession"
+    UPDATE auth."tSession" session
     SET "sessionStatusId" = (SELECT "id" FROM auth."tSessionStatus" WHERE "code" = 'REVOKED'),
         "revokeDtm" = COALESCE("revokeDtm", CURRENT_TIMESTAMP),
         "revokeReasonCode" = COALESCE("revokeReasonCode", 'LOGOUT')
-    WHERE "publicId" = $1
-      AND "revokeDtm" IS NULL
-  `, [sessionPublicId]);
+    WHERE session."revokeDtm" IS NULL
+      AND (
+        session."publicId" = $1
+        OR session."id" = (
+          SELECT token."sessionId"
+          FROM auth."tRefreshToken" token
+          JOIN auth."tRefreshTokenStatus" status ON status."id" = token."refreshTokenStatusId"
+          WHERE token."tokenHash" = $2
+            AND status."isUsable" = TRUE
+            AND token."useDtm" IS NULL
+            AND token."revokeDtm" IS NULL
+            AND token."expireDtm" > CURRENT_TIMESTAMP
+        )
+      )
+  `, [sessionPublicId, refreshToken ? hashSecret(refreshToken) : null]);
 }
 
 export async function loadPublicAccount(client: DatabaseClient, accountId: string, sessionPublicId?: string): Promise<PublicAccount> {

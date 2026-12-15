@@ -9,6 +9,7 @@ import UiDropdownMenu from "@/components/ui/UiDropdownMenu.vue";
 import UiPopover from "@/components/ui/UiPopover.vue";
 import UiEmptyState from "@/components/ui/UiEmptyState.vue";
 import UiDrawer from "@/components/ui/UiDrawer.vue";
+import {toast} from "@/components/ui/toast.js";
 import WorkspaceSearch from "@/components/workspace/WorkspaceSearch.vue";
 import {useAppStore} from "@/stores/app.js";
 import {contextNavigation} from "@/navigation/contextNavigation.js";
@@ -154,7 +155,12 @@ function scheduleBookSearch() {
 }
 
 async function logout() {
-  await signOut();
+  try {
+    await signOut();
+  } catch (error) {
+    toast.add({type: "error", title: "Не удалось выйти из аккаунта", description: error.message});
+    return;
+  }
   clearPlatformNavigation();
   await router.replace("/sign-in-seed");
 }

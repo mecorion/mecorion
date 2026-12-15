@@ -166,8 +166,13 @@ export async function registerAuthRoutes(app: FastifyInstance) {
   });
 
   app.post("/api/v1/auth/logout", async (request, reply) => {
-    const context = await requireAuth(request);
-    if (context.sessionPublicId) await logoutSession(context.sessionPublicId);
+    const context = await requireAuth(request).catch((error: unknown) => {
+      if (error instanceof ApiError && error.statusCode === 401) return null;
+      throw error;
+    });
+    const sessionId = context?.sessionPublicId ?? null;
+    const refreshToken = sessionId ? null : readRefreshCookie(request);
+    if (sessionId || refreshToken) await logoutSession(sessionId, refreshToken);
     clearAuthCookies(reply);
     return {ok: true};
   });

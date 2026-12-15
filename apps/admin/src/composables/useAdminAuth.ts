@@ -103,11 +103,8 @@ export function useAdminAuth() {
   }
 
   async function signOut() {
-    try {
-      await request("/api/v1/auth/logout", {method: "POST"}, session.value?.token);
-    } finally {
-      clear();
-    }
+    await request("/api/v1/auth/logout", {method: "POST", body: "{}"}, null, false);
+    clear();
   }
 
   return {

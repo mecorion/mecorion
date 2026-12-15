@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import UiButton from "@mecorion-ui/UiButton.vue";
+import {toast} from "@mecorion-ui/toast.js";
 
 definePageMeta({layout: "auth", title: "Доступ запрещён"});
 const auth = useAdminAuth();
 
 async function useAnotherAccount() {
-  await auth.signOut();
-  await navigateTo("/sign-in");
+  try {
+    await auth.signOut();
+    await navigateTo("/sign-in");
+  } catch (error) {
+    toast.add({type: "error", title: "Не удалось выйти из аккаунта", description: error instanceof Error ? error.message : ""});
+  }
 }
 </script>
 

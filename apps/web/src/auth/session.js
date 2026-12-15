@@ -1,7 +1,7 @@
 let apiBaseUrl = "http://127.0.0.1:4000";
 let currentSession = null;
 let initializationPromise = null;
-const authReadTimeoutMs = 5_000;
+const authRequestTimeoutMs = 5_000;
 
 export function configureAuthApi(baseUrl) {
   apiBaseUrl = baseUrl.replace(/\/+$/, "");
@@ -41,9 +41,9 @@ async function rawRequest(path, options = {}) {
 }
 
 async function requestAuth(path, options = {}, retry = true) {
-  // Session and navigation reads can block Nuxt's initial render.
-  const controller = !options.signal && (!options.method || options.method === "GET") ? new AbortController() : null;
-  const timeout = controller ? setTimeout(() => controller.abort(), authReadTimeoutMs) : undefined;
+  const needsTimeout = !options.method || options.method === "GET" || path === "/api/v1/auth/logout";
+  const controller = !options.signal && needsTimeout ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), authRequestTimeoutMs) : undefined;
   const signal = controller?.signal ?? options.signal;
   const requestOptions = {...options, signal};
   try {
@@ -115,10 +115,7 @@ export function initializeAuthSession() {
 }
 
 export async function signOut() {
-  try {
-    await requestAuth("/api/v1/auth/logout", {method: "POST"}, false);
-  } finally {
-    clearAuthSession();
-    initializationPromise = null;
-  }
+  await requestAuth("/api/v1/auth/logout", {method: "POST", body: "{}"}, false);
+  clearAuthSession();
+  initializationPromise = Promise.resolve(null);
 }
