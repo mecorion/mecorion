@@ -1,6 +1,7 @@
 let apiBaseUrl = "http://127.0.0.1:4000";
 let currentSession = null;
 let initializationPromise = null;
+const authReadTimeoutMs = 5_000;
 
 export function configureAuthApi(baseUrl) {
   apiBaseUrl = baseUrl.replace(/\/+$/, "");
@@ -26,29 +27,44 @@ export function getAuthToken() {
 }
 
 async function rawRequest(path, options = {}) {
-  return fetch(`${apiBaseUrl}${path}`, {
-    ...options,
-    credentials: "include",
-    headers: {"Content-Type": "application/json", ...options.headers},
-  });
+  try {
+    return await fetch(`${apiBaseUrl}${path}`, {
+      ...options,
+      credentials: "include",
+      headers: {"Content-Type": "application/json", ...options.headers},
+    });
+  } catch {
+    throw new Error(options.signal?.aborted
+      ? "Mecorion API не ответил вовремя"
+      : "Не удалось подключиться к Mecorion API");
+  }
 }
 
 async function requestAuth(path, options = {}, retry = true) {
-  let response;
+  // Session and navigation reads can block Nuxt's initial render.
+  const controller = !options.signal && (!options.method || options.method === "GET") ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), authReadTimeoutMs) : undefined;
+  const signal = controller?.signal ?? options.signal;
+  const requestOptions = {...options, signal};
   try {
-    response = await rawRequest(path, options);
-  } catch {
-    throw new Error("Не удалось подключиться к Mecorion API");
-  }
+    let response = await rawRequest(path, requestOptions);
 
-  if (response.status === 401 && retry && !path.startsWith("/api/v1/auth/refresh")) {
-    const refreshed = await rawRequest("/api/v1/auth/refresh", {method: "POST", body: "{}"});
-    if (refreshed.ok) response = await rawRequest(path, options);
-  }
+    if (response.status === 401 && retry && !path.startsWith("/api/v1/auth/refresh")) {
+      const refreshed = await rawRequest("/api/v1/auth/refresh", {
+        method: "POST",
+        body: "{}",
+        signal,
+      });
+      if (refreshed.ok) response = await rawRequest(path, requestOptions);
+    }
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data?.message ?? "Mecorion API временно недоступен");
-  return data;
+    const data = await response.json().catch(() => ({}));
+    if (signal?.aborted) throw new Error("Mecorion API не ответил вовремя");
+    if (!response.ok) throw new Error(data?.message ?? "Mecorion API временно недоступен");
+    return data;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 // Shared authenticated transport for feature modules. Refresh rotation stays

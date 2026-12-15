@@ -15,7 +15,21 @@ const challengeToken = ref("");
 const positions = ref<number[]>([]);
 const words = ref(["", "", "", ""]);
 const pending = ref(false);
-const errorMessage = ref("");
+const errorMessage = ref(route.query.api === "unavailable" ? "Не удалось подключиться к Mecorion API. Запустите API на порту 4000 и повторите проверку." : "");
+
+async function retryAccess() {
+  pending.value = true;
+  errorMessage.value = "";
+  try {
+    const access = await auth.validateAccess();
+    if (access === "allowed") return navigateTo(typeof route.query.redirect === "string" ? route.query.redirect : "/");
+    if (access === "forbidden") return navigateTo("/forbidden");
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : "API пока недоступно";
+  } finally {
+    pending.value = false;
+  }
+}
 
 async function submitLogin() {
   errorMessage.value = "";
@@ -105,6 +119,7 @@ function resetChallenge() {
         </template>
 
         <template #actions>
+          <UiButton v-if="route.query.api === 'unavailable'" variant="outline" type="button" :loading="pending" @click="retryAccess">Проверить подключение</UiButton>
           <UiButton v-if="step === 'words'" variant="ghost" type="button" @click="resetChallenge">Изменить логин</UiButton>
           <UiButton variant="primary" type="submit" :loading="pending">{{ step === "login" ? "Продолжить" : "Войти" }}</UiButton>
         </template>
