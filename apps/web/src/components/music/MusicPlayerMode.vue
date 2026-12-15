@@ -1,5 +1,5 @@
 <script setup>
-import {computed, onBeforeUnmount, onMounted} from "vue";
+import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 import MusicArtwork from "@/components/music/MusicArtwork.vue";
 import {useMusicPlayerStore} from "@/stores/musicPlayer.js";
 import {formatPlaybackTime} from "@/utils/music.js";
@@ -8,6 +8,22 @@ import UiSlider from "@/components/ui/UiSlider.vue";
 import SvgIcon from "@/components/SvgIcon.vue";
 
 const player = useMusicPlayerStore();
+const lyricsText = ref("");
+let lyricsRequest = 0;
+
+watch([() => player.currentTrack?.lyricsUrl, () => player.isPlayerModeOpen], async ([url, isOpen]) => {
+  const requestId = ++lyricsRequest;
+  lyricsText.value = "";
+  if (!url || !isOpen) return;
+  try {
+    const response = await fetch(url, {credentials: "include"});
+    if (!response.ok) return;
+    const payload = await response.json();
+    if (requestId === lyricsRequest) lyricsText.value = payload.item?.text || "";
+  } catch {
+    // Playback remains available when lyrics cannot be loaded.
+  }
+}, {immediate: true});
 
 const progress = computed(() => player.duration ? (player.currentTime / player.duration) * 100 : 0);
 const volumeIconName = computed(() => player.isMuted || player.volume === 0 ? "volume-x" : player.volume < 0.5 ? "volume-low" : "volume-high");
@@ -74,6 +90,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
               <UiSlider :model-value="player.volume" :min="0" :max="1" :step="0.01" label="Громкость" @update:model-value="player.setVolume" />
               <span>{{ Math.round((player.isMuted ? 0 : player.volume) * 100) }}%</span>
             </div>
+            <section v-if="lyricsText" class="memusic-player-mode__lyrics" aria-label="Текст песни">
+              <h2>Текст песни</h2>
+              <p>{{ lyricsText }}</p>
+            </section>
           </div>
         </main>
 

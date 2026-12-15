@@ -18,20 +18,26 @@ const AlbumBody = z.object({
   title: z.string().trim().min(1).max(512), statusCode: z.string().trim().min(2).max(32).default("DRAFT"),
   albumTypeCode: z.string().trim().min(2).max(32).default("ALBUM"), languageCode: z.string().trim().min(2).max(16).nullable().optional(),
   releaseDate: z.string().date().nullable().optional(), upc: z.string().trim().max(32).nullable().optional(),
-  discCount: z.number().int().min(1).max(99).default(1), artistIds: z.array(z.uuid()).default([]), metadata: z.record(z.string(), z.unknown()).default({}),
+  discCount: z.number().int().min(1).max(99).default(1), artistIds: z.array(z.uuid()).min(1, "Выберите исполнителя альбома").max(20), metadata: z.record(z.string(), z.unknown()).default({}),
 });
 const TrackBody = z.object({
   title: z.string().trim().min(1).max(512), statusCode: z.string().trim().min(2).max(32).default("DRAFT"),
   languageCode: z.string().trim().min(2).max(16).nullable().optional(), releaseDate: z.string().date().nullable().optional(),
   durationMs: z.number().int().positive().nullable().optional(), isrc: z.string().trim().regex(/^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/).nullable().optional(),
   bpm: z.number().positive().max(999).nullable().optional(), musicalKey: z.string().trim().max(16).nullable().optional(),
-  isExplicit: z.boolean().default(false), previewStartMs: z.number().int().min(0).nullable().optional(), artistIds: z.array(z.uuid()).default([]),
+  isExplicit: z.boolean().default(false), previewStartMs: z.number().int().min(0).nullable().optional(), artistIds: z.array(z.uuid()).max(20).default([]),
+  featuredArtistIds: z.array(z.uuid()).max(20).default([]), producerIds: z.array(z.uuid()).max(20).default([]),
   albumId: z.uuid().nullable().optional(), discNumber: z.number().int().min(1).max(99).default(1), trackNumber: z.number().int().min(1).max(999).default(1),
   metadata: z.record(z.string(), z.unknown()).default({}),
+}).superRefine((input, context) => {
+  if (input.statusCode === "ACTIVE" && !input.artistIds.length) context.addIssue({code: "custom", path: ["artistIds"], message: "Для публикации выберите основного исполнителя"});
 });
 const QuickTrackBody = z.object({
   title: z.string().trim().min(1).max(512),
-  artistId: z.uuid().optional(),
+  artistId: z.uuid(),
+  collaboratorIds: z.array(z.uuid()).max(19).default([]),
+  featuredArtistIds: z.array(z.uuid()).max(20).default([]),
+  producerId: z.uuid().optional(),
   albumId: z.uuid().optional(),
 });
 const AlbumTracksBody = z.object({tracks: z.array(z.object({trackId: z.uuid(), discNumber: z.number().int().min(1).max(99), trackNumber: z.number().int().min(1).max(999)})).max(500)});
@@ -46,15 +52,37 @@ async function createContentResource(client: DatabaseClient) {
 }
 
 async function replaceArtists(client: DatabaseClient, contentId: string, artistIds: string[]) {
+  if (new Set(artistIds).size !== artistIds.length) throw new ApiError(400, "DUPLICATE_ARTIST", "Исполнитель указан несколько раз");
   await client.query(`DELETE FROM content."tContentContributor" WHERE "contentId" = $1 AND "contributorRoleId" = (SELECT "id" FROM content."tContributorRole" WHERE "code" = 'PRIMARY_ARTIST')`, [contentId]);
   const inserted = await client.query(`
     INSERT INTO content."tContentContributor" ("contentId", "contributorId", "contributorRoleId", "ordinal")
     SELECT $1, contributor."id", role."id", artist."ordinal"::INTEGER
     FROM unnest($2::UUID[]) WITH ORDINALITY artist("publicId", "ordinal")
     JOIN content."tContributor" contributor ON contributor."publicId" = artist."publicId" AND contributor."retireDtm" IS NULL
+    JOIN music."tArtist" musicArtist ON musicArtist."contributorId" = contributor."id" AND musicArtist."artistStatus" <> 'RETIRED'
     CROSS JOIN content."tContributorRole" role WHERE role."code" = 'PRIMARY_ARTIST'
   `, [contentId, artistIds]);
   if (inserted.rowCount !== artistIds.length) throw new ApiError(400, "ARTIST_NOT_FOUND", "Один или несколько исполнителей не найдены");
+}
+
+async function replaceTrackCredits(client: DatabaseClient, contentId: string, primaryIds: string[], featuredIds: string[], producerIds: string[]) {
+  if (new Set(primaryIds).size !== primaryIds.length || new Set(featuredIds).size !== featuredIds.length || new Set(producerIds).size !== producerIds.length || featuredIds.some(id => primaryIds.includes(id))) {
+    throw new ApiError(400, "DUPLICATE_CREDIT", "Исполнитель не может повторяться в одной роли или быть одновременно основным и приглашённым");
+  }
+  await replaceArtists(client, contentId, primaryIds);
+  for (const [roleCode, ids] of [["FEATURED_ARTIST", featuredIds], ["PRODUCER", producerIds]] as const) {
+    await client.query(`DELETE FROM content."tContentContributor" WHERE "contentId" = $1 AND "contributorRoleId" = (SELECT "id" FROM content."tContributorRole" WHERE "code" = $2)`, [contentId, roleCode]);
+    if (!ids.length) continue;
+    const inserted = await client.query(`
+      INSERT INTO content."tContentContributor" ("contentId", "contributorId", "contributorRoleId", "ordinal")
+      SELECT $1, contributor."id", role."id", credit."ordinal"::INTEGER
+      FROM unnest($2::UUID[]) WITH ORDINALITY credit("publicId", "ordinal")
+      JOIN content."tContributor" contributor ON contributor."publicId" = credit."publicId" AND contributor."retireDtm" IS NULL
+      ${roleCode === "FEATURED_ARTIST" ? `JOIN music."tArtist" musicArtist ON musicArtist."contributorId" = contributor."id" AND musicArtist."artistStatus" <> 'RETIRED'` : ""}
+      CROSS JOIN content."tContributorRole" role WHERE role."code" = $3
+    `, [contentId, ids, roleCode]);
+    if (inserted.rowCount !== ids.length) throw new ApiError(400, "ARTIST_NOT_FOUND", "Один или несколько участников не найдены");
+  }
 }
 
 async function findMusicContent(client: DatabaseClient, publicId: string, type: "TRACK" | "ALBUM") {
@@ -87,6 +115,11 @@ type MusicUploadFile = NonNullable<Awaited<ReturnType<FastifyRequest["file"]>>>;
 function uploadField(file: MusicUploadFile, name: string) {
   const field = file.fields[name];
   return field && !Array.isArray(field) && "value" in field ? String(field.value ?? "") : "";
+}
+
+function uploadIds(file: MusicUploadFile, name: string) {
+  const value = uploadField(file, name);
+  return value ? value.split(",").filter(Boolean) : [];
 }
 
 async function storeMusicFile(
@@ -207,11 +240,10 @@ export async function registerMusicAdminRoutes(app: FastifyInstance) {
     const result = await query(`
       SELECT item."publicId"::TEXT AS "id", item."originalTitle" AS "title", status."code" AS "status", albumType."code" AS "albumType",
         album."upc", album."releaseDt" AS "releaseDate", album."discCount", language."code" AS "languageCode", item."metadata", COUNT(DISTINCT albumTrack."trackContentId")::INTEGER AS "trackCount",
-        COALESCE(jsonb_agg(DISTINCT jsonb_build_object('id', artist."publicId"::TEXT, 'name', artist."primaryName")) FILTER (WHERE artist."id" IS NOT NULL), '[]') AS "artists",
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('id', artist."publicId"::TEXT, 'name', artist."primaryName") ORDER BY artistLink."ordinal") FROM content."tContentContributor" artistLink JOIN content."tContributor" artist ON artist."id" = artistLink."contributorId" JOIN content."tContributorRole" role ON role."id" = artistLink."contributorRoleId" AND role."code" = 'PRIMARY_ARTIST' WHERE artistLink."contentId" = album."contentId"), '[]') AS "artists",
         cover."publicId"::TEXT AS "coverAssetId"
       FROM music."tAlbum" album JOIN content."tContent" item ON item."id" = album."contentId" JOIN content."tContentStatus" status ON status."id" = item."contentStatusId"
       JOIN music."tAlbumType" albumType ON albumType."id" = album."albumTypeId" LEFT JOIN core."tLanguage" language ON language."id" = item."originalLanguageId" LEFT JOIN music."tAlbumTrack" albumTrack ON albumTrack."albumContentId" = album."contentId"
-      LEFT JOIN content."tContentContributor" artistLink ON artistLink."contentId" = album."contentId" LEFT JOIN content."tContributor" artist ON artist."id" = artistLink."contributorId"
       LEFT JOIN media."tContentAsset" coverLink ON coverLink."contentId" = album."contentId" AND coverLink."isPrimary" = TRUE AND coverLink."contentAssetRoleId" = (SELECT "id" FROM media."tContentAssetRole" WHERE "code" = 'COVER')
       LEFT JOIN media."tAsset" cover ON cover."id" = coverLink."assetId"
       WHERE item."retireDtm" IS NULL AND ($1::TEXT IS NULL OR item."originalTitle" ILIKE '%' || $1 || '%') AND ($2::TEXT IS NULL OR status."code" = $2)
@@ -269,15 +301,19 @@ export async function registerMusicAdminRoutes(app: FastifyInstance) {
       SELECT item."publicId"::TEXT AS "id", item."originalTitle" AS "title", status."code" AS "status", language."code" AS "languageCode", item."releaseDt" AS "releaseDate", item."durationMs",
         track."isrc", track."bpm"::FLOAT AS "bpm", track."musicalKey", track."isExplicit", track."previewStartMs", item."metadata",
         albumItem."publicId"::TEXT AS "albumId", albumItem."originalTitle" AS "albumTitle", albumTrack."discNumber", albumTrack."trackNumber",
-        COALESCE(jsonb_agg(DISTINCT jsonb_build_object('id', artist."publicId"::TEXT, 'name', artist."primaryName")) FILTER (WHERE artist."id" IS NOT NULL), '[]') AS "artists",
-        audio."publicId"::TEXT AS "audioAssetId"
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('id', artist."publicId"::TEXT, 'name', artist."primaryName") ORDER BY artistLink."ordinal") FROM content."tContentContributor" artistLink JOIN content."tContributor" artist ON artist."id" = artistLink."contributorId" JOIN content."tContributorRole" role ON role."id" = artistLink."contributorRoleId" AND role."code" = 'PRIMARY_ARTIST' WHERE artistLink."contentId" = track."contentId"), '[]') AS "artists",
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('id', featured."publicId"::TEXT, 'name', featured."primaryName") ORDER BY featuredLink."ordinal") FROM content."tContentContributor" featuredLink JOIN content."tContributor" featured ON featured."id" = featuredLink."contributorId" JOIN content."tContributorRole" role ON role."id" = featuredLink."contributorRoleId" AND role."code" = 'FEATURED_ARTIST' WHERE featuredLink."contentId" = track."contentId"), '[]') AS "featuredArtists",
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('id', producer."publicId"::TEXT, 'name', producer."primaryName") ORDER BY producerLink."ordinal") FROM content."tContentContributor" producerLink JOIN content."tContributor" producer ON producer."id" = producerLink."contributorId" JOIN content."tContributorRole" role ON role."id" = producerLink."contributorRoleId" AND role."code" = 'PRODUCER' WHERE producerLink."contentId" = track."contentId"), '[]') AS "producers",
+        audio."publicId"::TEXT AS "audioAssetId",
+        cover."publicId"::TEXT AS "coverAssetId"
       FROM music."tTrack" track JOIN content."tContent" item ON item."id" = track."contentId" JOIN content."tContentStatus" status ON status."id" = item."contentStatusId" LEFT JOIN core."tLanguage" language ON language."id" = item."originalLanguageId"
       LEFT JOIN music."tAlbumTrack" albumTrack ON albumTrack."trackContentId" = track."contentId" LEFT JOIN content."tContent" albumItem ON albumItem."id" = albumTrack."albumContentId"
-      LEFT JOIN content."tContentContributor" artistLink ON artistLink."contentId" = track."contentId" LEFT JOIN content."tContributor" artist ON artist."id" = artistLink."contributorId"
       LEFT JOIN media."tContentAsset" audioLink ON audioLink."contentId" = track."contentId" AND audioLink."isPrimary" = TRUE AND audioLink."contentAssetRoleId" = (SELECT "id" FROM media."tContentAssetRole" WHERE "code" = 'PRIMARY_AUDIO')
       LEFT JOIN media."tAsset" audio ON audio."id" = audioLink."assetId"
+      LEFT JOIN media."tContentAsset" coverLink ON coverLink."contentId" = track."contentId" AND coverLink."isPrimary" = TRUE AND coverLink."contentAssetRoleId" = (SELECT "id" FROM media."tContentAssetRole" WHERE "code" = 'COVER')
+      LEFT JOIN media."tAsset" cover ON cover."id" = coverLink."assetId"
       WHERE item."retireDtm" IS NULL AND ($1::TEXT IS NULL OR item."originalTitle" ILIKE '%' || $1 || '%') AND ($2::TEXT IS NULL OR status."code" = $2)
-      GROUP BY item."id", status."code", language."code", track."contentId", albumItem."publicId", albumItem."originalTitle", albumTrack."discNumber", albumTrack."trackNumber", audio."publicId"
+      GROUP BY item."id", status."code", language."code", track."contentId", albumItem."publicId", albumItem."originalTitle", albumTrack."discNumber", albumTrack."trackNumber", audio."publicId", cover."publicId"
       ORDER BY item."createDtm" DESC LIMIT $3
     `, [filters.q ?? null, filters.status ?? null, filters.limit]); return {items: result.rows};
   });
@@ -297,7 +333,7 @@ export async function registerMusicAdminRoutes(app: FastifyInstance) {
         content = created.rows[0]!; if (!content) throw new ApiError(400, "TRACK_REFERENCE_NOT_FOUND", "Статус или язык не найдены");
         await client.query(`INSERT INTO music."tTrack" ("contentId", "isrc", "bpm", "musicalKey", "isExplicit", "previewStartMs") VALUES ($1, $2, $3, $4, $5, $6)`, [content.id, input.isrc ?? null, input.bpm ?? null, input.musicalKey ?? null, input.isExplicit, input.previewStartMs ?? null]);
       }
-      await replaceArtists(client, content.id, input.artistIds); await client.query(`DELETE FROM music."tAlbumTrack" WHERE "trackContentId" = $1`, [content.id]);
+      await replaceTrackCredits(client, content.id, input.artistIds, input.featuredArtistIds, input.producerIds); await client.query(`DELETE FROM music."tAlbumTrack" WHERE "trackContentId" = $1`, [content.id]);
       if (input.albumId) { const album = await findMusicContent(client, input.albumId, "ALBUM"); await client.query(`INSERT INTO music."tAlbumTrack" ("albumContentId", "trackContentId", "discNumber", "trackNumber") VALUES ($1, $2, $3, $4)`, [album.id, content.id, input.discNumber, input.trackNumber]); }
       return {id: content.publicId};
     });
@@ -309,7 +345,7 @@ export async function registerMusicAdminRoutes(app: FastifyInstance) {
     await requirePermission(request, "content.submit");
     const result = await storeMusicFile(request, actor, null, "TRACK", "audio", async (client, file) => {
       const title = uploadField(file, "title").trim() || file.filename.replace(/\.[^.]+$/, "").trim();
-      const input = QuickTrackBody.parse({title, artistId: uploadField(file, "artistId") || undefined, albumId: uploadField(file, "albumId") || undefined});
+      const input = QuickTrackBody.parse({title, artistId: uploadField(file, "artistId") || undefined, collaboratorIds: uploadIds(file, "collaboratorIds"), featuredArtistIds: uploadIds(file, "featuredArtistIds"), producerId: uploadField(file, "producerId") || undefined, albumId: uploadField(file, "albumId") || undefined});
       const resourceId = await createContentResource(client);
       const created = await client.query<{id: string; publicId: string}>(`
         INSERT INTO content."tContent" ("resourceId", "contentTypeId", "contentStatusId", "originalTitle", "createByAccountId")
@@ -321,7 +357,7 @@ export async function registerMusicAdminRoutes(app: FastifyInstance) {
       const content = created.rows[0];
       if (!content) throw new ApiError(500, "TRACK_REFERENCE_NOT_FOUND", "Тип трека или статус ACTIVE не настроен");
       await client.query(`INSERT INTO music."tTrack" ("contentId") VALUES ($1)`, [content.id]);
-      if (input.artistId) await replaceArtists(client, content.id, [input.artistId]);
+      await replaceTrackCredits(client, content.id, [input.artistId, ...input.collaboratorIds], input.featuredArtistIds, input.producerId ? [input.producerId] : []);
       if (input.albumId) {
         const album = await findMusicContent(client, input.albumId, "ALBUM");
         const next = await client.query<{number: number}>(`
@@ -346,5 +382,6 @@ export async function registerMusicAdminRoutes(app: FastifyInstance) {
   });
 
   app.post("/api/v1/admin/music/tracks/:id/audio", async (request, reply) => { const actor = await requirePermission(request, "content.upload"); const {id} = IdParams.parse(request.params); return reply.status(201).send(await storeMusicFile(request, actor, id, "TRACK", "audio")); });
+  app.post("/api/v1/admin/music/tracks/:id/cover", async (request, reply) => { const actor = await requirePermission(request, "content.upload"); const {id} = IdParams.parse(request.params); return reply.status(201).send(await storeMusicFile(request, actor, id, "TRACK", "cover")); });
   app.post("/api/v1/admin/music/albums/:id/cover", async (request, reply) => { const actor = await requirePermission(request, "content.upload"); const {id} = IdParams.parse(request.params); return reply.status(201).send(await storeMusicFile(request, actor, id, "ALBUM", "cover")); });
 }

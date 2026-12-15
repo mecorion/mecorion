@@ -13,6 +13,7 @@ import MusicArtwork from "@/components/music/MusicArtwork.vue";
 import LocalMusicView from "@/components/music/LocalMusicView.vue";
 import MusicOnboarding from "@/components/music/MusicOnboarding.vue";
 import MusicSearchView from "@/components/music/MusicSearchView.vue";
+import UiAlert from "@/components/ui/UiAlert.vue";
 import UiButton from "@/components/ui/UiButton.vue";
 import UiCard from "@/components/ui/UiCard.vue";
 import SvgIcon from "@/components/SvgIcon.vue";
@@ -31,10 +32,11 @@ const activeSection = ref(route.query.section === "search" ? "search" : "home");
 const searchInput = ref(String(route.query.q ?? ""));
 const searchQuery = ref(String(route.query.q ?? ""));
 const searchTab = ref("all");
-const searchResults = computed(() => searchMusic(searchQuery.value));
+const onlineTracks = computed(() => player.tracks.filter((track) => !track.isLocal));
+const searchResults = computed(() => searchMusic(searchQuery.value, onlineTracks.value));
 const searchConfig = {
   query: searchInput,
-  suggestions: computed(() => searchSuggestions(searchInput.value)),
+  suggestions: computed(() => searchSuggestions(searchInput.value, 5, onlineTracks.value)),
   placeholder: "Поиск по Mecorion Music",
   onInput: (value) => { searchInput.value = value; },
   onSubmit: (value) => { searchQuery.value = value.trim(); navigate("search"); },
@@ -44,8 +46,8 @@ const searchConfig = {
 };
 const selectedPlaylistId = ref(null);
 const catalogError = ref("");
+const catalogLoading = ref(false);
 const libraryFilters = ref({sort: "title"});
-const onlineTracks = computed(() => player.tracks.filter((track) => !track.isLocal));
 
 const selectedPlaylist = computed(() => musicPlaylists.find((playlist) => playlist.id === selectedPlaylistId.value) ?? null);
 const selectedPlaylistTracks = computed(() => selectedPlaylist.value ? getTracksByIds(selectedPlaylist.value.trackIds) : []);
@@ -169,6 +171,8 @@ watch(libraryPlaylistPageCount, (count) => {
 });
 
 async function loadCatalog() {
+  if (catalogLoading.value) return;
+  catalogLoading.value = true;
   try {
     const response = await fetch("/api/v1/music/tracks?limit=100", {credentials: "include"});
     if (!response.ok) throw new Error("Каталог музыки недоступен");
@@ -178,13 +182,14 @@ async function loadCatalog() {
       return {
         id: item.id,
         title: item.title,
-        artist: item.artists?.join(", ") || "Неизвестный исполнитель",
+        artist: `${item.artists?.join(", ") || "Неизвестный исполнитель"}${item.featuredArtists?.length ? ` feat. ${item.featuredArtists.join(", ")}` : ""}`,
         album: item.album || "Синглы",
         year: item.releaseDate ? new Date(item.releaseDate).getFullYear() : null,
         durationLabel: duration ? `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}` : "—",
-        cover: null,
+        cover: item.hasCover ? `/api/v1/music/tracks/${item.id}/cover` : null,
         accent: "rose",
         source: `/api/v1/music/tracks/${item.id}/audio`,
+        lyricsUrl: `/api/v1/music/tracks/${item.id}/lyrics`,
         available: true,
       };
     });
@@ -192,6 +197,8 @@ async function loadCatalog() {
     catalogError.value = "";
   } catch {
     catalogError.value = "Не удалось загрузить музыку с сервера";
+  } finally {
+    catalogLoading.value = false;
   }
 }
 
@@ -279,6 +286,11 @@ watch(() => route.query.q, (value) => {
   <div v-else class="memusic-app" :class="{'memusic-app--queue-open': player.isQueueOpen}">
     <section class="memusic-workspace" :inert="player.isPlayerModeOpen">
       <main class="memusic-content">
+        <UiAlert v-if="catalogError && activeSection !== 'local'" variant="warning" action-position="bottom">
+          <template #icon><SvgIcon name="circle-alert" /></template>
+          {{ catalogError }}
+          <template #action><UiButton variant="outline" size="sm" :loading="catalogLoading" @click="loadCatalog">Повторить</UiButton></template>
+        </UiAlert>
         <template v-if="activeSection === 'home'">
           <section class="memusic-collection-heading">
             <div class="memusic-collection-heading__copy">

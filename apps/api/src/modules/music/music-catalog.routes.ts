@@ -36,6 +36,7 @@ export async function registerCatalogRoutes(app: FastifyInstance) {
       JOIN music."tAlbumType" albumType ON albumType."id" = album."albumTypeId"
       LEFT JOIN music."tAlbumTrack" albumTrack ON albumTrack."albumContentId" = album."contentId"
       WHERE contentItem."retireDtm" IS NULL AND contentStatus."code" = 'ACTIVE'
+        AND EXISTS (SELECT 1 FROM content."tContentContributor" owner JOIN content."tContributorRole" ownerRole ON ownerRole."id" = owner."contributorRoleId" AND ownerRole."code" = 'PRIMARY_ARTIST' WHERE owner."contentId" = album."contentId")
       GROUP BY contentItem."publicId", contentItem."originalTitle", contentItem."releaseDt", albumType."code"
       ORDER BY contentItem."releaseDt" DESC NULLS LAST, contentItem."originalTitle"
     `);
