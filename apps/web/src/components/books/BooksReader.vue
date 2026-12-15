@@ -18,7 +18,7 @@ function reset() { settings.value = {size: 18, spacing: '1.8', font: 'serif', wi
 <template>
   <div class="books-reader">
     <header class="books-reader__toolbar">
-      <UiButton variant="ghost" to="/books/library"><SvgIcon name="chevron-right" class="books-reader__back" />Библиотека</UiButton>
+      <UiButton variant="ghost" to="/books/demo/library"><SvgIcon name="chevron-right" class="books-reader__back" />Библиотека</UiButton>
       <div class="books-reader__toolbar-actions">
         <UiButton :variant="book.reader.bookmarked ? 'primary' : 'outline'" :aria-pressed="book.reader.bookmarked" @click="emit('bookmark', book.id)"><SvgIcon name="star" />{{ book.reader.bookmarked ? 'В закладках' : 'В закладки' }}</UiButton>
         <UiButton variant="outline" :aria-expanded="settingsOpen" aria-controls="books-reader-settings" @click="settingsOpen = !settingsOpen">Настройки чтения</UiButton>

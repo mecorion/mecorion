@@ -18,7 +18,7 @@ import {
 const route = useRoute();
 const router = useRouter();
 const activeSection = computed(() => {
-  const part = route.path.split('/')[2];
+  const part = route.params.section;
   return !part ? 'home' : ['library', 'bookmarks', 'search'].includes(part) ? part : 'reader';
 });
 let pendingQuery = null;
@@ -42,7 +42,7 @@ const activeFilter = queryModel("filter", "Все");
 const activeLanguage = queryModel("language", "Все языки");
 const activeFormat = queryModel("format", "");
 const searchQuery = queryModel("q", "");
-const selectedBookId = computed(() => route.path.split("/")[2]);
+const selectedBookId = computed(() => route.params.section);
 
 const filters = ["Все", "Книги", "Сборники", "Продолжить", "Закладки"];
 const languages = ["Все языки", "Русский", "English", "Español"];
@@ -117,16 +117,16 @@ const libraryShelves = computed(() => [
 ]);
 
 function openLibrary(filter = "Все", format = "") {
-  return router.push({path: '/books/library', query: {...(filter !== 'Все' ? {filter} : {}), ...(format ? {format} : {})}});
+  return router.push({path: '/books/demo/library', query: {...(filter !== 'Все' ? {filter} : {}), ...(format ? {format} : {})}});
 }
-function openSearch() { return router.push({path: '/books/search', query: searchQuery.value ? {q: searchQuery.value} : {}}); }
+function openSearch() { return router.push({path: '/books/demo/search', query: searchQuery.value ? {q: searchQuery.value} : {}}); }
 function openShelf(shelf) {
   if (shelf.title === 'Сохранённое') return navigate('bookmarks');
   return openLibrary(shelf.title === 'Читаю сейчас' ? 'Продолжить' : 'Все', ['EPUB', 'PDF'].includes(shelf.title) ? shelf.title : '');
 }
 function navigate(section) {
   if (section === 'reader') return openReader(continueBook.value.id);
-  return router.push(section === 'home' ? '/books' : `/books/${section}`);
+  return router.push(section === 'home' ? '/books/demo' : `/books/demo/${section}`);
 }
 function openReader(bookId) { return router.push(`/books/${encodeURIComponent(bookId)}`); }
 const searchInput = ref(searchQuery.value);
@@ -136,7 +136,7 @@ const searchResults = computed(() => searchBooks(decoratedBooks.value, searchQue
 function runSearch(value = '') {
   searchInput.value = value;
   searchTab.value = 'all';
-  return router.push({path: '/books/search', query: value.trim() ? {q: value.trim()} : {}});
+  return router.push({path: '/books/demo/search', query: value.trim() ? {q: value.trim()} : {}});
 }
 const searchConfig = {
   query: searchInput,

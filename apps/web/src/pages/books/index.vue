@@ -1,6 +1,6 @@
 <script setup>
+import BookService from "@/components/book/BookService.vue";
 definePageMeta({workspace: true, requiresAuth: true});
-import BooksServiceView from "@/components/books/BooksServiceView.vue";
 </script>
 
-<template><BooksServiceView /></template>
+<template><BookService /></template>

@@ -44,6 +44,10 @@ const accountMenuItems = [
   {id: 'logout', label: 'Выйти из аккаунта', icon: 'exit', variant: 'danger', onSelect: () => logout()},
 ];
 watch(() => route.path, () => { accountMenuOpen.value = false; });
+const isBooksRoute = computed(() => route.path === "/books" || route.path.startsWith("/books/"));
+const isBookAuthorsRoute = computed(() => route.path === "/books/authors");
+const bookSearchLabel = computed(() => isBookAuthorsRoute.value ? "Поиск авторов" : "Поиск книг");
+let bookSearchTimer;
 
 const authenticatedUser = readAuthSession()?.user;
 const currentUser = {
@@ -137,6 +141,17 @@ onMounted(() => {
   window.matchMedia('(max-width: 1180px)').addEventListener('change', onViewportChange);
   window.addEventListener('keydown', onSidebarKeydown);
 });
+function searchBooks() {
+  clearTimeout(bookSearchTimer);
+  const q = globalSearchQuery.value.trim();
+  const path = isBookAuthorsRoute.value ? "/books/authors" : "/books/library";
+  router.replace({path, query: q ? {q} : {}});
+}
+
+function scheduleBookSearch() {
+  clearTimeout(bookSearchTimer);
+  if (isBooksRoute.value) bookSearchTimer = setTimeout(searchBooks, 250);
+}
 
 async function logout() {
   await signOut();
@@ -145,12 +160,17 @@ async function logout() {
 }
 
 watch(() => route.path, closeSidebar);
+watch(() => [route.path, route.query.q], () => {
+  clearTimeout(bookSearchTimer);
+  globalSearchQuery.value = isBooksRoute.value && typeof route.query.q === "string" ? route.query.q : "";
+}, {immediate: true});
 
 watch(isSidebarOpen, (isOpen) => {
   document.documentElement.classList.toggle("mcrn-menu-open", isOpen);
 });
 
 onBeforeUnmount(() => {
+  clearTimeout(bookSearchTimer);
   document.documentElement.classList.remove("mcrn-menu-open");
   window.matchMedia('(max-width: 1180px)').removeEventListener('change', onViewportChange);
   window.removeEventListener('keydown', onSidebarKeydown);
@@ -183,12 +203,12 @@ onBeforeUnmount(() => {
         <UiButton unstyled class="dashboard-sidebar__close" aria-label="Закрыть меню" @click="closeSidebar"><SvgIcon name="x" /></UiButton>
       </div>
 
-      <template v-for="group in navigationGroups" :key="group.label ?? 'primary'">
+      <template v-for="group in navigationGroups" :key="group.code ?? group.label ?? group.navLabel ?? 'primary'">
         <nav v-if="!group.label" class="mcrn-nav dashboard-nav" :aria-label="group.navLabel">
           <component
             :is="item.route ? NuxtLink : 'button'"
             v-for="item in group.items"
-            :key="item.title"
+            :key="item.id ?? item.code ?? item.title"
             :to="item.route"
             type="button"
             class="sidebar-link dashboard-nav__item"
@@ -207,7 +227,7 @@ onBeforeUnmount(() => {
           <component
             :is="item.route ? NuxtLink : 'button'"
             v-for="item in group.items"
-            :key="item.title"
+            :key="item.id ?? item.code ?? item.title"
             :to="item.route"
             type="button"
             class="sidebar-link dashboard-nav__item"
@@ -242,7 +262,7 @@ onBeforeUnmount(() => {
         </UiButton>
 
         <WorkspaceSearch v-if="searchConfig" :config="searchConfig" />
-        <div v-else class="workspace-global-search"><UiInput v-model="globalSearchQuery" size="md" type="search" aria-label="Поиск по Mecorion" placeholder="Поиск по Mecorion" @focus="activateGlobalSearch">
+        <div v-else class="workspace-global-search"><UiInput v-model="globalSearchQuery" size="md" type="search" :aria-label="isBooksRoute ? bookSearchLabel : 'Поиск по Mecorion'" :placeholder="isBooksRoute ? bookSearchLabel : 'Поиск по Mecorion'" @focus="activateGlobalSearch" @update:model-value="scheduleBookSearch" @keydown.enter="isBooksRoute && searchBooks()">
           <template #prefix><SvgIcon name="search" /></template>
           <template #suffix><kbd>⌘K</kbd></template>
         </UiInput></div>
