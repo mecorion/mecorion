@@ -14,5 +14,8 @@
 \ir migrations/110_music.sql
 \ir migrations/120_video.sql
 \ir migrations/130_audit.sql
+\ir migrations/140_platform_ui.sql
+\ir migrations/150_music_admin.sql
+\ir migrations/160_book.sql
 \ir seeds/001_foundation.sql
 \ir seeds/010_content_platform.sql

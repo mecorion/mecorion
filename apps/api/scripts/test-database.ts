@@ -23,6 +23,10 @@ const requiredRelations = [
   'music."tTrack"',
   'video."tVideo"',
   'audit."tAuditEvent"',
+  'core."tUiNavigationItem"',
+  'music."tArtist"',
+  'book."tAuthor"',
+  'book."tBook"',
 ] as const;
 
 try {

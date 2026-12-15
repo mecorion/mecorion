@@ -27,9 +27,14 @@ const migrationSentinels: Readonly<Record<string, string>> = {
   "110_music.sql": 'music."tTrack"',
   "120_video.sql": 'video."tVideo"',
   "130_audit.sql": 'audit."tAuditEvent"',
+  "140_platform_ui.sql": 'core."tUiNavigationGroup"',
+  "150_music_admin.sql": 'music."tArtist"',
+  "160_book.sql": 'book."tBook"',
 };
 
 try {
+  // Serialize initialization of the journal as well as schema changes.
+  await client.query("SELECT pg_advisory_lock(734221)");
   await client.query(`
     CREATE TABLE IF NOT EXISTS public.mecorion_api_migrations (
       name text PRIMARY KEY,
@@ -37,9 +42,6 @@ try {
     )
   `);
 
-  // Advisory lock не позволяет двум экземплярам API одновременно применить
-  // одну миграцию во время развёртывания.
-  await client.query("SELECT pg_advisory_lock(734221)");
   const files = (await readdir(migrationsDirectory)).filter((file) => file.endsWith(".sql")).sort();
 
   for (const file of files) {
@@ -62,8 +64,18 @@ try {
     }
 
     const sql = await readFile(new URL(`../../../database/migrations/${file}`, import.meta.url), "utf8");
-    await client.query(sql);
-    await client.query("INSERT INTO public.mecorion_api_migrations (name) VALUES ($1)", [file]);
+    // The SQL files keep their transaction wrappers for standalone psql use.
+    // The runner commits the schema change and journal entry together.
+    const body = sql.replace(/^\s*BEGIN;[\t ]*\r?\n/i, "").replace(/\r?\n[\t ]*COMMIT;\s*$/i, "");
+    await client.query("BEGIN");
+    try {
+      await client.query(body);
+      await client.query("INSERT INTO public.mecorion_api_migrations (name) VALUES ($1)", [file]);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    }
     console.log(`Применена миграция: ${file}`);
   }
 } finally {
