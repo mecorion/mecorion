@@ -133,10 +133,6 @@
   .mevideo-media-grid > .ui-empty-state { grid-column: 1 / -1; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mevideo-media-card__preview::after,
-  .mevideo-media-card__play { transition: none; }
-}
 
 @layer components {
   .mevideo-channel-strip a, .mevideo-season-tabs a, .mevideo-episode-list a { text-decoration: none; }

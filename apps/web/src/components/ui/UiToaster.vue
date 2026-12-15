@@ -1,6 +1,6 @@
 <script setup>
 import {ref} from "vue";
-import SvgIcon from "@/components/SvgIcon.vue";
+import SvgIcon from "../SvgIcon.vue";
 import UiButton from "./UiButton.vue";
 import UiSpinner from "./UiSpinner.vue";
 import {toast, toastState} from "./toast.js";

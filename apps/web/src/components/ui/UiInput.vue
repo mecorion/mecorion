@@ -1,6 +1,6 @@
 <script setup>
 import {computed, nextTick, ref, useId, useSlots, useAttrs} from "vue";
-import SvgIcon from "@/components/SvgIcon.vue";
+import SvgIcon from "../SvgIcon.vue";
 
 defineOptions({inheritAttrs: false});
 

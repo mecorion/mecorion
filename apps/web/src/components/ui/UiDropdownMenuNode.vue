@@ -1,5 +1,5 @@
 <script setup>
-import SvgIcon from "@/components/SvgIcon.vue";
+import SvgIcon from "../SvgIcon.vue";
 
 const props = defineProps({
   item: {type: Object, required: true},

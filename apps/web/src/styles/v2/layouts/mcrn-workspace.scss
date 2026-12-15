@@ -1475,9 +1475,6 @@
     font-size: var(--mcrn-font-size-11px);
     font-family: var(--mcrn-font-family);
   }
-  @media (max-width: 530px) {
-    .workspace-global-search kbd { display: none; }
-  }
   .dashboard-topbar__account {
     min-width: 0;
     gap: var(--mcrn-space-10px);

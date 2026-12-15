@@ -233,7 +233,7 @@
     place-items: center;
     align-content: center;
     border-radius: 50%;
-    background: radial-gradient(circle, var(--mc-surface) 57%, transparent 58%), conic-gradient(var(--mc-accent) var(--profile-progress), var(--mc-surface-deep) 0);
+    background: radial-gradient(circle, var(--mc-surface) 57%, transparent 58%), conic-gradient(var(--mc-accent) var(--profile-progress, 0%), var(--mc-surface-deep) 0);
   }
   .profile-progress-ring strong {
     font-size: var(--mcrn-font-size-30px);

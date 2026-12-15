@@ -49,9 +49,6 @@
 .memusic-release-related__grid strong { font-size: 12px; }
 .memusic-release-related__grid small, .memusic-release-legal { color: var(--mc-text-secondary); font-size: 10px; }
 .memusic-release-legal { margin: 2px 6px; line-height: 1.6; }
-@media (max-width: 960px) { .memusic-release-layout { grid-template-columns: 1fr; } .memusic-release-aside { grid-template-columns: repeat(2, minmax(0, 1fr)); } .memusic-release-related, .memusic-release-legal { grid-column: 1 / -1; } }
-@media (max-width: 640px) { .memusic-release-page { padding: 10px; padding-bottom: 108px; } .memusic-release-hero { grid-template-columns: 1fr; align-items: start; padding: 18px; } .memusic-release-hero__cover { width: min(72vw, 280px); } .memusic-release-title-line h1 { font-size: clamp(30px, 12vw, 56px); } .memusic-release-aside { grid-template-columns: 1fr; } .memusic-release-related, .memusic-release-legal { grid-column: auto; } }
-@media (max-width: 320px) { .memusic-release-hero { padding: 12px; gap: 16px; } .memusic-release-hero__cover { width: 100%; } .memusic-release-hero__actions .mc-button { width: 100%; } .memusic-release-hero__actions .mc-button--icon { width: 44px; } .memusic-release-track { grid-template-columns: 25px minmax(0, 1fr) auto; gap: 7px; padding-left: 6px; } .memusic-release-tracklist li { grid-template-columns: minmax(0, 1fr) 36px; } .memusic-release-related__grid { grid-template-columns: 1fr; } .memusic-release-related__grid a { grid-template-columns: 54px minmax(0, 1fr); align-items: center; } .memusic-release-related__grid img { grid-row: span 2; } }
 
 /* Release presentation */
 .memusic-release-page {
@@ -228,10 +225,6 @@
 .memusic-release-track__play { z-index: 1; }
 .memusic-release-track:hover .memusic-release-track__cover,
 .memusic-release-track:focus-visible .memusic-release-track__cover { filter: brightness(.58); }
-@media (hover: none) {
-  .memusic-release-track__play { opacity: 1; transform: scale(1); }
-  .memusic-release-track__cover { filter: brightness(.68); }
-}
 .memusic-release-track__like {
   min-width: 44px;
   min-height: 44px;
@@ -242,30 +235,6 @@
   cursor: pointer;
 }
 .memusic-release-track__like:hover { color: var(--mc-accent); }
-@media (max-width: 960px) {
-  .memusic-release-hero { grid-template-columns: clamp(180px, 28vw, 250px) minmax(0, 1fr); gap: 28px; }
-}
-@media (max-width: 640px) {
-  .memusic-release-hero { grid-template-columns: 1fr; gap: 26px; padding: 22px; }
-  .memusic-release-hero__art { width: min(60vw, 230px); }
-  .memusic-release-title-line h1 { font-size: clamp(32px, 8vw, 52px); }
-  .memusic-release-hero__summary { margin-top: 14px; }
-  .memusic-release-hero__actions { margin-top: 22px; }
-}
-@media (max-width: 320px) {
-  .memusic-release-hero { padding: 14px; }
-  .memusic-release-hero__art { width: min(100%, 190px); }
-  .memusic-release-hero__actions .mc-button { width: auto; min-width: 0; padding-inline: 13px; }
-  .memusic-release-hero__listen { width: 100% !important; }
-  .memusic-release-hero__about { width: 100% !important; }
-  .memusic-release-track { grid-template-columns: 20px 36px minmax(0, 1fr) auto; gap: 7px; padding-left: 5px; }
-  .memusic-release-track__artwork { width: 36px; height: 36px; }
-  .memusic-release-track__cover { width: 36px; height: 36px; }
-  .memusic-release-track__play { width: 26px; height: 26px; }
-  .memusic-release-track__duration { padding-inline: 0; font-size: 11px; }
-  .memusic-release-track__title strong,
-  .memusic-release-track__title small { white-space: normal; overflow-wrap: anywhere; }
-}
 
 :root.light .memusic-release-hero,
 .mcrn-theme-light .memusic-release-hero {
@@ -400,16 +369,4 @@
 .mcrn-theme-light .memusic-release-panel {
   background: var(--mc-surface);
   box-shadow: 0 12px 32px rgba(46, 31, 71, .045);
-}
-@media (max-width: 640px) {
-  .memusic-release-page { padding-inline: 6px; }
-  .memusic-release-panel { padding: 14px; }
-  .memusic-release-discovery__header { align-items: start; }
-  .memusic-release-discovery__header .mc-button { min-height: 36px; }
-}
-@media (max-width: 320px) {
-  .memusic-release-page { padding-inline: 3px; }
-  .memusic-release-panel { padding: 9px; }
-  .memusic-release-discovery__header { flex-wrap: wrap; }
-  .memusic-release-discovery__grid { grid-auto-columns: minmax(135px, 70vw); }
 }

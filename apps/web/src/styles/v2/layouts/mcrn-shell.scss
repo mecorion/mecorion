@@ -66,59 +66,6 @@
   .dashboard-shell {
     transition: grid-template-columns 0.26s cubic-bezier(0.4, 0, 0.2, 1);
   }
-  @media (min-width: 861px) {
-    .dashboard-shell--sidebar-collapsed {
-      grid-template-columns: var(--mcrn-size-72px) minmax(0, 1fr);
-    }
-    .dashboard-shell--sidebar-collapsed > .dashboard-sidebar {
-      padding-inline: var(--mcrn-space-15px);
-    }
-    .dashboard-shell--sidebar-collapsed .dashboard-sidebar__brand {
-      padding-inline: var(--mcrn-space-4px);
-    }
-    .dashboard-shell--sidebar-collapsed .mcrn-brand__copy,
-    .dashboard-shell--sidebar-collapsed .dashboard-nav__label {
-      visibility: hidden;
-      max-width: 0;
-      opacity: 0;
-    }
-    .dashboard-shell--sidebar-collapsed .mcrn-nav-group__label {
-      visibility: hidden;
-      opacity: 0;
-    }
-    .dashboard-shell--sidebar-collapsed .dashboard-nav__item,
-    .dashboard-shell--sidebar-collapsed .dashboard-sidebar__support {
-      position: relative;
-      gap: 0;
-    }
-    .dashboard-shell--sidebar-collapsed [data-tooltip]::after {
-      position: absolute;
-      left: calc(100% + var(--mcrn-space-16px));
-      top: 50%;
-      z-index: 100;
-      width: max-content;
-      max-width: 220px;
-      padding: var(--mcrn-space-7px-10px);
-      border: 1px solid var(--mcrn-color-border);
-      border-radius: var(--mcrn-radius-0_625rem);
-      background: var(--mcrn-color-surface);
-      color: var(--mcrn-color-text);
-      box-shadow: var(--mcrn-shadow-card);
-      content: attr(data-tooltip);
-      font-size: var(--mcrn-font-size-0_8125rem);
-      font-weight: 400;
-      line-height: 1.2;
-      opacity: 0;
-      pointer-events: none;
-      transform: translate(4px, -50%);
-      transition: opacity 0.15s ease, transform 0.15s ease;
-    }
-    .dashboard-shell--sidebar-collapsed [data-tooltip]:hover::after,
-    .dashboard-shell--sidebar-collapsed [data-tooltip]:focus-visible::after {
-      opacity: 1;
-      transform: translate(0, -50%);
-    }
-  }
   .mcrn-sidebar, .dashboard-sidebar {
     position: sticky;
     top: 0;

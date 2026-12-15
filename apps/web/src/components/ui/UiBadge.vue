@@ -1,6 +1,6 @@
 <script setup>
 import {computed, resolveComponent} from "vue";
-import SvgIcon from "@/components/SvgIcon.vue";
+import SvgIcon from "../SvgIcon.vue";
 import UiSpinner from "./UiSpinner.vue";
 
 const props = defineProps({
