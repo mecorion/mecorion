@@ -4,7 +4,7 @@
 каждой папке, какие части проекта уже есть, как они связаны между собой и как
 правильно добавлять новые сервисы Mecorion.
 
-Архитектура и правила двух взаимозаменяемых UI-библиотек описаны отдельно в
+Архитектура и правила библиотеки Mecorion UI описаны отдельно в
 `docs/ui-libraries.md`.
 
 ## 1. Что такое Mecorion
@@ -33,6 +33,7 @@ Mecorion — это единая экосистема пользовательс
 mecorion/
 ├── apps/
 │   ├── web/
+│   ├── admin/
 │   ├── api/
 │   └── media-worker/
 │
@@ -49,6 +50,7 @@ mecorion/
 │   ├── cloud/
 │   └── temp/
 │
+├── database/
 ├── infrastructure/
 │   └── docker-compose.yml
 │
@@ -125,11 +127,15 @@ npm run db:migrate
 npm run db:seed
 ```
 
-Запуск API:
+Запуск API с обязательной авторизацией:
 
 ```bash
-npm run api:dev
+npm run auth:keys
+npm run api:dev:auth
 ```
+
+Для разработки с локальным аккаунтом запусти `npm run api:dev:no-auth`.
+Параметры обоих режимов описаны в [README](../README.md).
 
 Проверка API:
 
@@ -148,49 +154,26 @@ npm run worker:build
 
 Авторизация уже вынесена из frontend-заглушки в Mecorion API.
 
-Backend-часть:
+Схемы `account`, `auth` и `access` хранят аккаунты, сессии и правила доступа.
+Миграции находятся в `database/migrations`, API — в
+`apps/api/src/modules/auth` и `apps/api/src/core/http/auth-context.ts`.
 
-- миграция схемы лежит в `apps/api/database/migrations/002_identity_auth_schema.sql`;
-- auth-модуль лежит в `apps/api/src/modules/auth`;
-- пользователи хранятся в `identity.users`;
-- серверные сессии хранятся в `identity.sessions`;
-- пароли хранятся как `scrypt`-хеш + соль;
-- frontend хранит только случайный session token, а не пароль и не user role как
-  источник истины.
+Web предлагает регистрацию и вход по seed phrase через `/sign-up-seed` и
+`/sign-in-seed`. В API используются маршруты `/api/v1/auth/seed/register`,
+`/api/v1/auth/seed/register/confirm`, `/api/v1/auth/seed/challenge/start` и
+`/api/v1/auth/seed/challenge/confirm`. Восстановление сессии использует
+`/api/v1/auth/me` и `/api/v1/auth/refresh`.
 
-Основные API routes:
+Web и Admin используют общую HttpOnly cookie-сессию и обращаются к `/api` на
+текущем origin. В разработке Nuxt проксирует запросы в Fastify, в production
+тот же путь должен маршрутизировать reverse proxy. Admin проверяет роль
+`ADMIN` и разрешение `platform.admin`.
 
-- `POST /api/v1/auth/sign-up` — регистрация пользователя;
-- `POST /api/v1/auth/sign-in` — вход пользователя;
-- `GET /api/v1/auth/me` — проверка текущей сессии;
-- `POST /api/v1/auth/logout` — отзыв текущей сессии.
-
-Текущие роли:
-
-- `user` — обычный пользователь;
-- `admin` — администратор платформы;
-- `super_admin` — будущий полный администратор экосистемы.
-
-Frontend-часть:
-
-- auth-клиент лежит в `apps/web/src/auth/session.js`;
-- `/sign-in` и `/sign-up` вызывают Mecorion API;
-- проверка авторизации при переходах отключена для разработки;
-  `/auth/me` доступен через `fetchCurrentUser`, но middleware его не вызывает.
-
-Для локальной разработки frontend ожидает API по адресу
-`http://127.0.0.1:4000`. Его можно переопределить переменной:
-
-```bash
-NUXT_PUBLIC_MECORION_API_URL=http://127.0.0.1:4000
-```
-
-Dev-seed создаёт администратора:
-
-```text
-email: admin@mecorion.local
-password: mecorion-admin
-```
+Web-клиент находится в `apps/web/src/auth/session.js`. Глобальный middleware
+применяет `requiresAuth` и `guestOnly`, а для защищённых страниц проверяет
+доступ через `/api/v1/platform/navigation`. Локальные аккаунты описаны в
+[DEV_USERS.md](../database/seeds/DEV_USERS.md), маршруты — в
+[README API](../apps/api/README.md).
 
 ## 5. Корневые файлы
 
@@ -207,7 +190,7 @@ password: mecorion-admin
 ]
 ```
 
-Это значит, что `apps/web`, `apps/api`, `apps/media-worker` и все пакеты из
+Это значит, что `apps/web`, `apps/admin`, `apps/api`, `apps/media-worker` и все пакеты из
 `packages` являются частями одного npm-проекта.
 
 Корневые команды специально оставлены короткими:
@@ -289,7 +272,7 @@ apps/web/
 ├── public/
 └── src/
     ├── app.vue
-    ├── layouts/{default,auth}.vue
+    ├── layouts/{default,auth,reader}.vue
     ├── plugins/mecorion.client.js
     ├── pages/
     ├── components/
@@ -300,7 +283,8 @@ apps/web/
 
 `src/app.vue` выводит `NuxtLayout` и `NuxtPage`. Layout `default` подключает
 единый `WorkspaceLayout`, а `auth` используется на `/`, `/sign-in` и `/sign-up`.
-Клиентский плагин подключает Plyr, SVG-спрайт, версии UI, тему и адрес API.
+Клиентский плагин подключает Plyr, SVG-спрайт, тему и адрес API.
+Читалка Books использует отдельный layout `reader`.
 
 Сервисные страницы используют `src/navigation/contextNavigation.js` для
 замены содержимого общего sidebar. Внутри страниц второй layout не нужен.
@@ -310,7 +294,8 @@ apps/web/
 Маршруты Nuxt формируются из имён файлов, компоненты загружаются по маршруту:
 
 - `index.vue` — `/`;
-- `dashboard.vue`, `music.vue`, `video.vue`, `books.vue`, `course.vue`;
+- `dashboard.vue`, `course.vue`;
+- `music/index.vue`, `video/index.vue`, `books/index.vue`;
 - `sign-in.vue`, `sign-up.vue`, `profile.vue`, `settings.vue`;
 - `spaces.vue` — `/spaces`;
 - `space/[id].vue` — `/space/:id`;
@@ -319,7 +304,7 @@ apps/web/
 
 Новые страницы добавляются сюда. Ссылки используют `NuxtLink`, маршрут —
 Nuxt `useRoute()`. Метаданные объявляются через `definePageMeta`.
-Проверка `requiresAuth` / `guestOnly` отключена: middleware пока нет.
+Проверку `requiresAuth` и `guestOnly` выполняет глобальный middleware.
 
 Настройка API и команды запуска описаны в [README](../README.md).
 
@@ -378,23 +363,11 @@ Frontend-логика музыкального MVP:
 
 Глобальные стили и стили Mecorion.
 
-Основные файлы:
-
-- `main.scss` — общий вход для стилей;
-- `var.scss` — переменные;
-- `mecorion-ui.scss` — базовый визуальный язык;
-- `mecorion-workspaces.scss` — стили dashboard/workspace;
-- `mecorion-music.scss` — стили Music;
-- `el-components.scss` — переопределения Element Plus.
-
-Для нового крупного сервиса можно добавить отдельный файл:
-
-```text
-apps/web/src/styles/mecorion-course.scss
-```
-
-Но общие цвета, типографика и базовые элементы лучше держать в UI-слое, чтобы
-сервисы выглядели частью одной экосистемы.
+Глобальный вход `main.scss` подключает библиотеку `styles/v2`. В ней
+`mcrn-root.scss` хранит токены, `mcrn-*-theme.scss` — палитры,
+`mcrn-media.scss` — адаптив. Сервисные стили находятся в
+`styles/v2/style/<service>`. Общие Vue-компоненты лежат в `components/ui`.
+Структура и команды проверки описаны в [Mecorion UI](ui-libraries.md).
 
 ### `apps/web/src/assets`
 
@@ -434,7 +407,7 @@ Frontend-описание API endpoint'ов. В будущем сюда стои
 Правило: если функция нужна только frontend, она может быть здесь. Если она
 должна использоваться frontend и backend, её нужно переносить в `packages`.
 
-## 7. `apps/api`
+## `apps/api`
 
 `apps/api` — единый backend API Mecorion.
 
@@ -454,9 +427,6 @@ apps/api/
 ├── src/
 │   ├── core/
 │   └── modules/
-├── database/
-│   ├── migrations/
-│   └── seeds/
 ├── scripts/
 ├── .env.example
 ├── package.json
@@ -477,12 +447,12 @@ apps/api/
 
 ```text
 core/
-├── config/
-├── database/
+├── config.ts
+├── database.ts
 └── http/
 ```
 
-#### `core/config`
+#### `core/config.ts`
 
 Читает и проверяет переменные окружения.
 
@@ -490,7 +460,7 @@ core/
 отсутствует `DATABASE_URL` или некорректен порт, ошибка должна появиться при
 старте.
 
-#### `core/database`
+#### `core/database.ts`
 
 Создаёт пул PostgreSQL-соединений и экспортирует общую функцию `query`.
 
@@ -502,7 +472,7 @@ core/
 Все SQL-запросы должны быть параметризованными:
 
 ```ts
-await query("SELECT * FROM music.tracks WHERE id = $1", [trackId]);
+await query('SELECT "contentId" FROM music."tTrack" WHERE "contentId" = $1', [contentId]);
 ```
 
 Не нужно собирать SQL из пользовательских строк напрямую.
@@ -520,50 +490,16 @@ await query("SELECT * FROM music.tracks WHERE id = $1", [trackId]);
 
 Доменные модули Mecorion API.
 
-Сейчас есть:
-
-```text
-modules/music/
-```
-
-В будущем здесь появятся:
-
-```text
-modules/books/
-modules/course/
-modules/video/
-modules/cloud/
-modules/mail/
-modules/vpn/
-modules/admin/
-modules/identity/
-```
-
-Каждый новый сервис должен добавляться как новый модуль внутри единого API, а
-не как отдельный API-проект.
+Среди реализованных модулей есть `auth`, `admin`, `platform`, `content`,
+`media`, `library`, `music`, `video` и `book`. Полная карта модулей и
+маршрутов находится в [README API](../apps/api/README.md).
 
 ### `apps/api/src/modules/music`
 
-Текущий backend-модуль Music.
-
-Файлы:
-
-- `music.module.ts` — регистрирует routes модуля;
-- `music-tracks.routes.ts` — endpoints треков;
-- `music-catalog.routes.ts` — endpoints исполнителей и альбомов.
-
-Текущие маршруты:
-
-```text
-GET  /api/v1/tracks
-GET  /api/v1/tracks/:id
-POST /api/v1/tracks
-GET  /api/v1/artists
-GET  /api/v1/albums
-```
-
-Важно: `POST /api/v1/tracks` сейчас является тестовым маршрутом. Перед
-production он должен получить авторизацию и проверку административной роли.
+Web получает загруженные треки через `GET /api/v1/music/tracks`. Маршруты
+аудио, обложек и текстов находятся в `music-tracks.routes.ts`, справочники
+и списки релизов — в `music-catalog.routes.ts`. Admin управляет каталогом
+через `music-admin.routes.ts`.
 
 ### Рекомендуемый шаблон будущего модуля
 
@@ -591,32 +527,12 @@ apps/api/src/modules/course/
 Сейчас Music-модуль проще этого шаблона, потому что он MVP. При расширении его
 тоже стоит разнести на `service` и `repository`.
 
-### `apps/api/database/migrations`
+### `database/migrations` и `database/seeds`
 
-SQL-миграции PostgreSQL.
-
-Текущая миграция создаёт схему `music` и таблицы:
-
-- `artists`;
-- `albums`;
-- `tracks`;
-- `genres`;
-- `track_genres`;
-- `playlists`;
-- `playlist_tracks`;
-- `liked_tracks`;
-- `playback_history`;
-- `lyrics`.
-
-Правило: изменение структуры БД делается только новой миграцией. Нельзя
-редактировать уже применённую миграцию после того, как она попала к другим
-разработчикам или на сервер.
-
-### `apps/api/database/seeds`
-
-Тестовые данные для разработки.
-
-Сейчас seed добавляет демонстрационный музыкальный каталог.
+Мигратор применяет SQL по имени файла и ведёт журнал
+`public.mecorion_api_migrations`. Новое изменение схемы добавляется отдельной
+миграцией. Seed загружает справочники и локальные тестовые данные.
+Подробнее в [README базы данных](../database/README.md).
 
 ### `apps/api/scripts`
 
@@ -872,17 +788,17 @@ apps/api/src/modules/course/
 Создать миграцию:
 
 ```text
-apps/api/database/migrations/002_course_schema.sql
+database/migrations/<следующий номер>_course.sql
 ```
 
 Пример будущих таблиц:
 
 ```text
-course.courses
-course.lessons
-course.enrollments
-course.progress
-course.certificates
+course."tCourse"
+course."tLesson"
+course."tEnrollment"
+course."tProgress"
+course."tCertificate"
 ```
 
 ### Frontend
@@ -927,17 +843,18 @@ data/course/
 
 ## 20. Как добавлять новые таблицы
 
-1. Создать новый SQL-файл в `apps/api/database/migrations`.
+1. Создать новый SQL-файл в `database/migrations`.
 2. Не редактировать старую применённую миграцию.
 3. Использовать отдельную PostgreSQL-схему для домена:
 
 ```text
 music.*
-books.*
+book.*
 course.*
 video.*
-identity.*
-admin.*
+account.*
+auth.*
+access.*
 ```
 
 4. Добавить индексы под реальные запросы.
@@ -1025,13 +942,21 @@ Music находится на уровне MVP:
 
 ### Video
 
-Актуальный frontend Video расположен в `pages/video.vue` и доступен по
+Актуальный frontend Video расположен в `pages/video/index.vue` и доступен по
 маршруту `/video`. Старые маршруты `/home`, `/videos/:category` и `/watch`
 вместе с их отдельным layout удалены.
 
-### Book, Course, Cloud, Mail, VPN
+### Book
 
-Пока не реализованы. Их нужно добавлять по шаблону нового сервиса:
+`/books` показывает каталог из API, а `/books/library` и `/books/authors`
+открывают библиотеку и список авторов. Читалка PDF доступна по
+`/books/read/:id`, демонстрационный каталог — по `/books/demo`. Авторы и
+файлы управляются в `/admin/books`. Избранное, закладки и прогресс чтения
+хранятся в браузере отдельно для каждого аккаунта.
+
+### Course, Cloud, Mail, VPN
+
+Для этих сервисов ещё предстоит реализовать доменный backend. Их нужно добавлять по шаблону нового сервиса:
 
 - backend module;
 - database schema;
@@ -1087,7 +1012,6 @@ docs/docs.md
 Если нужно работать с frontend:
 
 ```text
-apps/web/src/router
 apps/web/src/pages
 apps/web/src/components
 apps/web/src/stores
@@ -1099,13 +1023,13 @@ apps/web/src/styles
 ```text
 apps/api/src/core
 apps/api/src/modules
-apps/api/database/migrations
+database/migrations
 ```
 
 Если нужно работать с Music:
 
 ```text
-apps/web/src/pages/music.vue
+apps/web/src/pages/music/index.vue
 apps/web/src/components/music
 apps/web/src/stores/musicPlayer.js
 apps/api/src/modules/music

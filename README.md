@@ -237,6 +237,19 @@ RS256, HTTPS и внешний secret manager.
 | `npm run worker:build` | Собрать media worker |
 | `npm run typecheck` | Проверить типы API и media worker |
 
+## Проверка Web в Chromium
+
+```bash
+npx playwright install chromium
+npm run build
+npm run web:test:smoke
+```
+
+Сценарии запускают production-сборку Web на порту 4173 и подменяют запросы
+к API. Проверяются маршруты, сессия по seed phrase, темы и адаптив Books и
+Video. Для проверки dev-сервера используй
+`MECORION_TEST_DEV=1 npm run web:test:smoke`.
+
 ## Рекомендуемый рабочий цикл
 
 Для frontend-разработки:

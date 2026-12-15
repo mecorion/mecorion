@@ -91,15 +91,16 @@ DATABASE_URL=postgres://mecorion:mecorion@127.0.0.1:5432/mecorion
 Правила проектирования БД, которые уже согласованы с пользователем:
 
 - база всегда одна: `mecorion`;
-- схемы разделяют домены: `identity`, `music`, `video`, `book` и будущие;
-- `identity` общая для всей платформы и отвечает за регистрацию,
-  авторизацию, пользователей и сессии;
+- схемы разделяют домены: `account`, `auth`, `access`, `music`, `video`,
+  `book` и другие;
+- `account` хранит аккаунты и профили, `auth` отвечает за способы входа и
+  сессии, `access` — за роли и разрешения всей платформы;
 - таблицы называются с префиксом `t` и сущностью в единственном числе с
   большой буквы, например `tUser`, `tPerson`;
 - не создавать отдельные базы вроде `mecorion_music`.
 
 Текущие миграции находятся в `database/migrations` и применяются по порядку:
-от `000_bootstrap.sql` до `130_audit.sql`. Состояние runner хранит в
+от `000_bootstrap.sql` до `160_book.sql`. Состояние runner хранит в
 `public.mecorion_api_migrations`.
 
 Если таблицы были импортированы из дампа без заполненного журнала, мигратор
@@ -123,13 +124,17 @@ DATABASE_URL=postgres://mecorion:mecorion@127.0.0.1:5432/mecorion
 - `/profile` — профиль пользователя с mock API ролей;
 - `/spaces` — корневое пространство/каталог контента;
 - `/music` — Mecorion Music MVP;
+- `/books` — каталог Books из API, `/books/library` — библиотека,
+  `/books/authors` — авторы, `/books/read/:id` — читалка PDF.
+  Демонстрационный каталог доступен по `/books/demo`;
 - `/video` — главная Video, `/video/library` — медиатека;
 - `/video/<id>` — отдельная страница видео; сезон и серия в `season`/`episode`,
   фильтры медиатеки в `category`/`filter`/`quality` query. Общий view:
   `components/video/VideoServiceView.vue`, каталог: `src/video/catalog.js`.
 - `/ui-kit` — каталог компонентов Mecorion UI Kit;
 
-Единый layout всех страниц, кроме главной `/` и sign-in/sign-up:
+Рабочие страницы используют общий layout. Главная и авторизация используют
+layout `auth`, PDF-читалка — layout `reader`:
 
 ```text
 apps/web/src/components/workspace/WorkspaceLayout.vue
@@ -247,13 +252,13 @@ Music сейчас считается достаточным MVP для даль
 
 Важные файлы:
 
-- `apps/web/src/pages/music.vue`;
+- `apps/web/src/pages/music/index.vue`;
 - `apps/web/src/components/music/*`;
 - `apps/web/src/stores/musicPlayer.js`;
 - `apps/web/src/music/catalog.js`;
 - `apps/web/src/music/localLibrary.js`;
 - `apps/web/src/music/trackFilters.js`;
-- `apps/web/src/styles/mecorion-music.scss`.
+- `apps/web/src/styles/v2/style/music/mcrn-init.scss`.
 
 Планы развития лежат в:
 
@@ -368,7 +373,7 @@ Health route:
 - Spaces добавлен как корневой каталог контентных пространств. Сейчас это
   frontend-прототип с mock-данными.
 - Mecorion Music имеет хороший frontend MVP:
-  - онлайн-каталог из локального `catalog.js`;
+  - загруженные треки из API и демонстрационный каталог из `catalog.js`;
   - поиск;
   - фильтры;
   - избранное;
@@ -380,7 +385,7 @@ Health route:
   - playlist/finder режимы просмотра локальных файлов.
 - API имеет Fastify-каркас, health route, auth module и базовые music routes.
 - PostgreSQL 18 описан в Docker Compose.
-- Есть миграции `identity` и `music`.
+- Есть миграции аккаунтов, авторизации, доступа, Music, Video и Book.
 - Есть seed с dev-admin и несколькими тестовыми артистами/альбомами/треками.
 - `packages/storage` уже содержит интерфейс `StorageDriver`.
 - `apps/admin` — отдельное Nuxt 4 приложение под `/admin/` с обязательной
@@ -425,16 +430,15 @@ Health route:
   HttpOnly cookie, route guard и общей Web/Admin-сессией. Email-auth пока не
   включён в Web; страницы сохранены как «Скоро». Для production ещё нужны
   внешний secret manager, TLS/reverse proxy и распределённый rate limiter.
-- Music backend:
-  - есть таблицы artists/albums/tracks/genres/playlists/likes/history/lyrics;
-  - есть `GET /api/v1/artists`, `GET /api/v1/albums`;
-  - есть `GET /api/v1/tracks`, `GET /api/v1/tracks/:id`, `POST /api/v1/tracks`;
-  - frontend Music пока не подключён к этим endpoints и продолжает жить на
-    локальном `apps/web/src/music/catalog.js`.
+- Web Music загружает треки, обложки и тексты из `/api/v1/music/tracks`.
+  Демонстрационные подборки и локальная музыка по-прежнему доступны.
+- Books использует `modules/book/book.routes.ts`, схему `book` и
+  `/admin/books` для управления авторами и файлами. Прогресс чтения,
+  избранное и закладки хранятся в браузере отдельно для каждого аккаунта.
 - UI library:
   - базовые стили есть;
   - `UiKitView` доступен на `/ui-kit`;
-  - компоненты ещё не выделены в полноценный reusable component layer;
+  - переиспользуемые компоненты находятся в `apps/web/src/components/ui`;
   - `packages/ui` пока пустой/резервный.
 - Spaces:
   - страница и визуальная модель есть;
@@ -456,7 +460,7 @@ Health route:
 - Для `core.tOutboxEvent` пока нет фонового dispatcher/broker. Admin умеет
   диагностировать события и вручную фиксировать publish/failure/retry, но это
   не заменяет автоматическую доставку.
-- Нет backend-модулей для Video, Book, Course, Cloud, Mail, VPN, Spaces.
+- Нет backend-модулей для Course, Cloud, Mail, VPN и Spaces.
 - Нет настоящего S3/local-storage abstraction implementation, есть только
   интерфейс.
 - Есть Playwright smoke-тесты миграции Nuxt: `npm run web:test:smoke` после
@@ -478,19 +482,9 @@ Health route:
    - реализовать email-auth после готовности почтовой инфраструктуры;
    - добавить управление доверенными устройствами и сессиями пользователя.
 
-3. Подключить Music frontend к API:
-   - заменить часть `catalog.js` на загрузку `/api/v1/tracks`;
-   - добавить loading/error states;
-   - сохранить локальную музыку отдельно от серверной;
-   - постепенно перенести liked tracks, history, playlists в backend.
+3. Расширить интеграцию Music с API для истории, избранного и плейлистов.
 
-4. Сделать backend для админки Music:
-   - CRUD artists;
-   - CRUD albums;
-   - CRUD tracks;
-   - CRUD playlists;
-   - загрузка/привязка cover/audio source;
-   - управление lyrics.
+4. Развить управление плейлистами Music в Admin.
 
 5. Спроектировать и реализовать Spaces backend:
    - схема `spaces` или доменная схема по согласованному названию;
@@ -521,11 +515,8 @@ Health route:
 
 - Nuxt работает в SPA-режиме. Перед включением SSR адаптировать браузерное
   состояние (темы, сессия, локальная музыка и плеер).
-- Music frontend и Music API пока живут параллельно и не интегрированы.
-- Схемы миграций сейчас используют имена `music.artists`, `identity.users`,
-  а пользователь отдельно проговаривал правило будущего именования таблиц
-  `tUser`, `tPerson`. Перед новыми миграциями нужно решить, мигрируем ли старые
-  таблицы под этот стандарт или пока сохраняем текущую схему.
+- Music использует загруженные треки из API, а часть подборок остаётся
+  демонстрационной.
 - `.DS_Store` и backup-файлы draw.io могут появляться в `git status`; не
   удалять и не откатывать без явной просьбы.
 - `data/**` намеренно игнорируется, реальные медиафайлы не коммитить.

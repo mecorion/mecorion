@@ -1,5 +1,7 @@
 # Mecorion
 
+> Архивная версия. Актуальный запуск и команды описаны в [README.md](README.md).
+
 Монорепозиторий: Nuxt frontend в `apps/web`, Fastify API в `apps/api`,
 media-worker и общие packages.
 

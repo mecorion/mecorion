@@ -61,7 +61,7 @@ src/
 │   └── http/              Fastify app, auth context, errors и health
 └── modules/
     ├── admin/             аккаунты, роли, permissions и сессии
-    ├── auth/              email-code auth, JWT и refresh sessions
+    ├── auth/              seed phrase, email-коды, JWT и refresh sessions
     ├── content/           canonical content, contributors, publications
     ├── media/             uploads, storage metadata, assets, transcode jobs
     ├── workflow/          requests, revisions и reviews
@@ -70,7 +70,8 @@ src/
     ├── library/           collections, favorites, progress, offline grants
     ├── audit/             immutable audit и transactional outbox
     ├── music/
-    └── video/
+    ├── video/
+    └── book/              каталог книг и авторов, файлы и обложки
 ```
 
 `createApp()` регистрирует общие hooks и все модули. Модули не создают
@@ -164,10 +165,10 @@ Bypass запрещён конфигурацией при `NODE_ENV` не рав
 | `legal` | правовой статус, лицензии, takedown и политики |
 | `library` | коллекции, избранное, прогресс и offline grants |
 | `audit` | неизменяемый журнал операций |
-| `music`, `video` | сервисные расширения canonical content |
+| `music`, `video`, `book` | сервисные расширения canonical content |
 
-Миграции применяются один раз и записываются в
-`public.mecorion_api_migrations`. Если таблица уже существует, но связанная с
+Изменение схемы и запись в `public.mecorion_api_migrations` фиксируются одной
+транзакцией. Если таблица уже существует, но связанная с
 ней миграция отсутствует в журнале, runner останавливается до выполнения SQL.
 Это защищает импортированную или созданную вручную базу от повторного создания
 объектов. Такую рассинхронизацию нужно сверять и исправлять вручную, а не
@@ -290,16 +291,23 @@ Music Admin объединяет общие сущности контента с
 Создание альбома или трека транзакционно создаёт `core.tResource`,
 `content.tContent`, доменную запись и связи с исполнителями. Статус
 `content.tContentStatus` является единым модерационным состоянием.
+У альбома обязательно есть основной исполнитель. Трек со статусом `ACTIVE`
+публикуется только с основным исполнителем. Несколько `PRIMARY_ARTIST` означают
+совместную работу, `FEATURED_ARTIST` — фит, `PRODUCER` — отдельный титр
+участника. Продюсер может быть обычным `content.tContributor`.
 
 ```text
 POST /api/v1/admin/music/tracks/upload
 POST /api/v1/admin/music/tracks/:id/audio
+POST /api/v1/admin/music/tracks/:id/cover
 POST /api/v1/admin/music/albums/:id/cover
 GET  /api/v1/music/tracks/:id/audio
 ```
 
-`tracks/upload` принимает multipart-поля `file`, необязательные `title`,
-`artistId`, `albumId`. Если название не задано, используется имя файла.
+`tracks/upload` принимает multipart-поля `file`, обязательный `artistId`,
+необязательные `title`, `albumId`, `producerId` и списки UUID через запятую
+`collaboratorIds`, `featuredArtistIds`. Если название не задано, используется
+имя файла.
 Создание трека и media-записей происходит в одной транзакции; статус `ACTIVE`
 делает его видимым в публичном каталоге. Маршрут аудио поддерживает HTTP Range
 для воспроизведения и перемотки в браузере.
@@ -312,3 +320,15 @@ MEDIA_MAX_UPLOAD_BYTES=536870912
 Поддерживаются MP3, M4A/MP4 Audio, FLAC, WAV и OGG; для обложек — JPEG, PNG,
 WebP и AVIF. Файл сначала пишется во временный `.part`, затем атомарно
 переименовывается. При ошибке БД файл удаляется.
+
+## Books API
+
+`GET /api/v1/books` возвращает активные книги с файлом. Для списка авторов,
+карточек книг, обложек и чтения требуется сессия. Маршрут
+`GET /api/v1/books/:id/file` выдаёт файл для просмотра в браузере,
+а `?download=true` — как вложение.
+
+`/api/v1/admin/books` и вложенные маршруты управляют авторами, книгами и
+файлами. Для загрузки книги через `POST /api/v1/admin/books/upload`
+используются multipart-поля `title`, `authorId` и `file`. Поддерживаются
+PDF, EPUB и TXT. Web-читалка открывает PDF, остальные форматы можно скачать.

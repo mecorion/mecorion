@@ -1,31 +1,29 @@
 # Mecorion DB 1.0
 
 Устанавливаемая PostgreSQL-архитектура Mecorion: общие ресурсы, аккаунты,
-единая авторизация, роли, каталог контента, медиа, Music и Video.
+единая авторизация, роли, каталог контента, медиа, Music, Video и Book.
 
 ## Требования
 
-- PostgreSQL 16+
+- PostgreSQL 18 в стандартном окружении проекта
 - расширения `pgcrypto`, `citext` и `pg_trgm`
 - запуск от роли, которой разрешено создавать схемы и расширения
 
 ## Установка
 
-```bash
-psql -v ON_ERROR_STOP=1 -d mecorion -f install.sql
-```
-
-Проверка:
+Из корня репозитория после настройки `DATABASE_URL` в `apps/api/.env`:
 
 ```bash
-psql -v ON_ERROR_STOP=1 -d mecorion -f tests/test_all.sql
+npm run db:migrate
+npm run db:seed
+npm run db:test
 ```
 
-Откат установленной схемы:
-
-```bash
-psql -v ON_ERROR_STOP=1 -d mecorion -f rollback.sql
-```
+Мигратор ведёт журнал `public.mecorion_api_migrations`. Для отдельной
+установки через `psql` из каталога `database` доступен `install.sql`.
+Он создаёт схему и загружает системные справочники без журнала мигратора.
+Перед переходом такой базы на npm-мигратор требуется сверить схему и журнал.
+Скрипт `rollback.sql` удаляет схемы и журнал вместе с данными.
 
 ## Порядок миграций
 
@@ -42,7 +40,10 @@ psql -v ON_ERROR_STOP=1 -d mecorion -f rollback.sql
 11. `100_library.sql` — коллекции, избранное, прогресс и offline grants.
 12. `110_music.sql` и `120_video.sql` — расширения Music и Video.
 13. `130_audit.sql` — неизменяемый аудит.
-14. `seeds/*` — начальные справочники, роли и типы.
+14. `140_platform_ui.sql` — навигация платформы и доступ к страницам.
+15. `150_music_admin.sql` — исполнители Music.
+16. `160_book.sql` — книги, авторы и роли книжных файлов.
+17. `seeds/*` — справочники, роли и локальные dev-данные.
 
 ## Важные правила
 
@@ -57,5 +58,4 @@ psql -v ON_ERROR_STOP=1 -d mecorion -f rollback.sql
 - Пять лет хранения доказательства уникальности человека — начальная политика,
   а не навечно зашитый в структуру срок.
 
-Подробные границы и инварианты описаны в
-`docs/architecture-contract.md`.
+Правила проектирования описаны в [регламенте PostgreSQL](../docs/reglament/mecorion_reg.md).
